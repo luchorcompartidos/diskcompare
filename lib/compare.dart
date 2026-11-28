@@ -976,7 +976,7 @@ class _CompareResultPageState extends State<CompareResultPage> with SingleTicker
       root = widget.phoneRoot;
     }
     Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => ResultsPage(root: root, label: pc ? 'PC' : widget.phoneLabel, used: 0),
+      builder: (_) => ResultsPage(root: root, label: pc ? 'PC' : widget.phoneLabel, used: 0, localFiles: !pc),
     ));
   }
 

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'duplicates.dart';
 import 'format.dart';
 import 'scanner.dart';
 import 'treemap.dart';
@@ -40,14 +41,17 @@ class ResultsPage extends StatefulWidget {
   final Node root;
   final String label;
   final int used; // bytes usados del volumen (según Android)
-  const ResultsPage({super.key, required this.root, required this.label, required this.used});
+  /// false para la PC: los archivos no están en el equipo (Duplicados solo por tamaño).
+  final bool localFiles;
+  const ResultsPage(
+      {super.key, required this.root, required this.label, required this.used, this.localFiles = true});
 
   @override
   State<ResultsPage> createState() => _ResultsPageState();
 }
 
 class _ResultsPageState extends State<ResultsPage> with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 4, vsync: this)
+  late final TabController _tabs = TabController(length: 5, vsync: this)
     ..addListener(() {
       if (mounted) setState(() {});
     });
@@ -62,6 +66,7 @@ class _ResultsPageState extends State<ResultsPage> with SingleTickerProviderStat
 
   @override
   void dispose() {
+    DupState.of(widget.root).cancel(); // no seguir leyendo archivos al salir
     _tabs.dispose();
     _tc.dispose();
     super.dispose();
@@ -107,11 +112,14 @@ class _ResultsPageState extends State<ResultsPage> with SingleTickerProviderStat
           title: Text(widget.label),
           bottom: TabBar(
             controller: _tabs,
+            // 5 pestañas: en pantallas angostas se desplazan en vez de cortar el texto
+            isScrollable: MediaQuery.sizeOf(context).width < 480,
             tabs: const [
               Tab(icon: Icon(Icons.account_tree_outlined), text: 'Árbol'),
               Tab(icon: Icon(Icons.dashboard_outlined), text: 'Mapa'),
               Tab(icon: Icon(Icons.sort), text: 'Grandes'),
               Tab(icon: Icon(Icons.category_outlined), text: 'Tipos'),
+              Tab(icon: Icon(Icons.file_copy_outlined), text: 'Duplicados'),
             ],
           ),
         ),
@@ -121,7 +129,13 @@ class _ResultsPageState extends State<ResultsPage> with SingleTickerProviderStat
           child: TabBarView(
             controller: _tabs,
             physics: const NeverScrollableScrollPhysics(),
-            children: [_treeTab(), _mapTab(), _bigTab(), _typesTab()],
+            children: [
+              _treeTab(),
+              _mapTab(),
+              _bigTab(),
+              _typesTab(),
+              DuplicatesTab(root: widget.root, localFiles: widget.localFiles, onOpen: _details),
+            ],
           ),
         ),
       ),

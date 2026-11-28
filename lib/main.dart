@@ -287,7 +287,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     style: TextStyle(color: Theme.of(ctx).colorScheme.primary, fontWeight: FontWeight.bold)),
               ),
             const SizedBox(height: 12),
-            const Text('Analizá qué ocupa lugar en tu celular (árbol, mapa, archivos grandes y tipos) '
+            const Text('Analizá qué ocupa lugar en tu celular (árbol, mapa, archivos grandes, tipos y duplicados) '
                 'y compará una carpeta con una carpeta compartida de tu PC por WiFi. '
                 'Solo lee: no modifica ni borra nada.'),
             const SizedBox(height: 16),
@@ -325,7 +325,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             const SizedBox(height: 6),
             Text(
               'Para medir todas las carpetas, Android pide activar "Acceso a todos los archivos" '
-              'para DiskCompare. La app solo lee nombres y tamaños: no modifica ni borra nada.',
+              'para DiskCompare. La app solo lee: no modifica ni borra nada.',
               style: TextStyle(color: scheme.onErrorContainer),
             ),
             const SizedBox(height: 12),

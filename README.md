@@ -3,11 +3,14 @@
 App Android (Flutter) para ver qué ocupa lugar en el celular, al estilo **Disk Usage** + **TreeSize**,
 y compararlo contra una carpeta compartida de una PC con Windows por WiFi.
 
-## Qué hace (v0.0.6)
+## Qué hace (v0.0.7)
 - **Árbol**: carpetas y archivos ordenados por tamaño, con barra y % del total. Tocá una carpeta para entrar.
 - **Mapa**: bloques proporcionales al tamaño (squarified treemap). Tocá un bloque para entrar, mantené presionado para ver el detalle, pellizcá para hacer zoom y arrastrá. El bloque gris abre un mapa con los elementos chicos.
 - **Grandes**: los 300 archivos más grandes, con filtro por tipo.
 - **Tipos**: totales de imágenes, videos, audio, documentos, APK, comprimidos y otros.
+- **Duplicados**: grupos de archivos repetidos, ordenados por el espacio que se liberaría dejando una copia, con filtro por tamaño mínimo.
+  En el celular, **Verificar contenido** confirma que son idénticos (mismo tamaño y mismo contenido, aunque se llamen distinto).
+  En la carpeta de la PC muestra posibles duplicados por tamaño (sin leer el contenido por WiFi).
 - Almacenamiento interno y tarjeta SD, con espacio usado y libre. El último análisis queda guardado.
 - **Comparar con la PC**: una carpeta del celular contra una carpeta compartida de Windows (`\\PC\Carpeta`, SMB 2/3).
   Compara por nombre + tamaño, sin importar la subcarpeta: *Solo celular*, *Solo PC*, *En ambos* y *Diferencias*.
