@@ -6,6 +6,7 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: ['**.md']  # un push que solo cambia documentos no compila
   workflow_dispatch:
     inputs:
       bump:
@@ -174,6 +175,9 @@ jobs:
             echo "| \`diskcompare-v$V-arm64-v8a.apk\` | **arm64-v8a** | Celulares y tablets con Android 7 o más (64 bits) |"
             echo "| \`diskcompare-v$V-android5-6-armeabi-v7a.apk\` | **armeabi-v7a** | Equipos con Android 5 o 6 (y Android de 32 bits) |"
             echo
+            echo "Link fijo a la última versión (mismo archivo, sin el número):"
+            echo "[diskcompare-arm64-v8a.apk](${{ github.server_url }}/${{ github.repository }}/releases/latest/download/diskcompare-arm64-v8a.apk) · [diskcompare-android5-6-armeabi-v7a.apk](${{ github.server_url }}/${{ github.repository }}/releases/latest/download/diskcompare-android5-6-armeabi-v7a.apk)"
+            echo
             echo "## Cambios"
             cat notas.md
           } > cuerpo.md
@@ -183,6 +187,13 @@ jobs:
           path: out
           pattern: android-*
           merge-multiple: true
+      - name: Copias con nombre fijo (link a la última versión)
+        run: |
+          V=${{ needs.version.outputs.version }}
+          for s in arm64-v8a android5-6-armeabi-v7a; do
+            cp "out/diskcompare-v$V-$s.apk" "out/diskcompare-$s.apk"
+          done
+          ls -la out
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.version.outputs.version }}

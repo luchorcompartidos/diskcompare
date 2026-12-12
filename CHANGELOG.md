@@ -2,6 +2,7 @@
 
 > Historial (lo más nuevo arriba). Pasado tal cual desde DESARROLLO.md al migrar a CLAUDE.md (2026-12-12).
 
+- v0.1.0 2026-12-12 — Actualizar desde la app: aviso al abrir, al volver y cada 30 min; Instalar baja el APK y abre el instalador; copias de nombre fijo en la Release. Repo migrado a `CLAUDE.md`.
 - v0.0.7 2026-11-28 — Pestaña Duplicados: celular con verificación de contenido; PC por tamaño.
 - v0.0.6 2026-11-24 — Resultado: buscador, filtro por tipo, exportar CSV (Descargas / Compartir) y comparar por carpeta.
 - v0.0.5 2026-11-24 — Aviso de versión nueva y Changelog desde las Releases.

@@ -9,7 +9,7 @@ import shutil
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KOTLIN = ["MainActivity.kt", "SmbBridge.kt", "Secret.kt", "Export.kt"]  # tool/android/*.kt
+KOTLIN = ["MainActivity.kt", "SmbBridge.kt", "Secret.kt", "Export.kt", "Updater.kt"]  # tool/android/*.kt
 
 # smbj (SMB 2/3, para leer carpetas compartidas de Windows) + desugaring de Java 8
 # (smbj usa APIs de Java 8 que Android 5/6 no trae).
@@ -88,6 +88,12 @@ def android():
               '<uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />\n'
               '    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n'
               '    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n'
+              '    <application')
+    s = open(m, encoding="utf-8").read()
+    # Actualizar desde la app: sin este permiso, en Android 8+ el instalador no abre (en 5/6 no existe y no molesta)
+    if "REQUEST_INSTALL_PACKAGES" not in s:
+        patch(m, "<application",
+              '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n'
               '    <application')
     s = open(m, encoding="utf-8").read()
     if "requestLegacyExternalStorage" not in s:

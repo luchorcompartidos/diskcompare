@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -75,6 +76,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final Map<String, int> _lastAt = {}; // cuándo se hizo
   bool _savedLoaded = false;
   List<ReleaseInfo> _releases = [];
+  Timer? _updTimer;
+  String? _announced; // versión nueva ya avisada con el cartel de abajo
 
   ReleaseInfo? get _newer {
     if (_releases.isEmpty || appVersion == 'dev') return null;
@@ -87,14 +90,32 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _refresh();
-    Updates.fetch().then((r) {
-      if (mounted) setState(() => _releases = r);
-    });
+    // Versión nueva: al abrir, al volver a la app y cada 30 min mientras está abierta (ESTANDAR-VERSIONES.md).
+    _checkUpdates(force: true);
+    _updTimer = Timer.periodic(const Duration(minutes: 30), (_) => _checkUpdates());
+  }
+
+  Future<void> _checkUpdates({bool force = false}) async {
+    final r = await Updates.check(force: force);
+    if (r == null || !mounted) return;
+    setState(() => _releases = r);
+    final n = _newer;
+    if (n == null || n.version == _announced) return;
+    _announced = n.version;
+    // Si se está en otra pantalla, la tarjeta del inicio no se ve: cartel abajo, sobre cualquier pantalla.
+    if (ModalRoute.of(context)?.isCurrent == false) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        duration: const Duration(seconds: 10),
+        content: Text('Hay una versión nueva (v${n.version})'),
+        action: SnackBarAction(label: 'Instalar', onPressed: () => _openUpdate(n)),
+      ));
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _updTimer?.cancel();
     _scanner.cancel();
     super.dispose();
   }
@@ -102,7 +123,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Al volver de la pantalla de permisos de Android
-    if (state == AppLifecycleState.resumed) _refresh();
+    if (state == AppLifecycleState.resumed) {
+      _refresh();
+      _checkUpdates();
+      Installer.resume(); // si se acaba de permitir «Instalar apps desconocidas»
+    }
   }
 
   Future<void> _refresh() async {
@@ -251,18 +276,70 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
-  void _openUpdate(ReleaseInfo r) => openUrl(r.apkFor(appAbi) ?? r.htmlUrl);
+  /// Baja el APK de la misma arquitectura y abre el instalador; si falla, ofrece bajarlo con el navegador.
+  Future<void> _openUpdate(ReleaseInfo r) async {
+    final url = r.apkFor(appAbi);
+    if (url == null) {
+      await openUrl(r.htmlUrl);
+      return;
+    }
+    if (Installer.progress.value != null) return;
+    final res = await Installer.install(url, r.version);
+    if (!mounted) return;
+    if (res == 'permiso') {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        duration: Duration(seconds: 12),
+        content: Text('Activá «Permitir de esta fuente» para DiskCompare y volvé: el instalador se abre solo.'),
+      ));
+    } else if (res.startsWith('error')) {
+      showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('No se pudo descargar'),
+          content: Text('${res.substring(res.indexOf(':') + 1).trim()}\n\nPodés bajarlo con el navegador y abrirlo desde Descargas.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cerrar')),
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                openUrl(url);
+              },
+              child: const Text('Con el navegador'),
+            ),
+          ],
+        ),
+      );
+    }
+  }
 
   Widget _updateCard(ReleaseInfo r) {
     final scheme = Theme.of(context).colorScheme;
+    final direct = r.apkFor(appAbi) != null;
     return Card(
       color: scheme.primaryContainer,
-      child: ListTile(
-        leading: const Icon(Icons.system_update),
-        title: Text('Hay una versión nueva (v${r.version})'),
-        subtitle: Text(r.apkFor(appAbi) != null ? 'Se descarga el APK $appAbi' : 'Abre la Release en GitHub'),
-        trailing: FilledButton(onPressed: () => _openUpdate(r), child: const Text('Descargar')),
-        onTap: _showVersion,
+      child: ValueListenableBuilder<double?>(
+        valueListenable: Installer.progress,
+        builder: (context, p, _) => Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.system_update),
+            title: Text('Hay una versión nueva (v${r.version})'),
+            subtitle: Text(p != null
+                ? (p < 0 ? 'Descargando…' : 'Descargando… ${(p * 100).round()} %')
+                : direct
+                    ? 'Se baja el APK $appAbi y se abre el instalador'
+                    : 'Abre la Release en GitHub'),
+            trailing: FilledButton(
+              onPressed: p != null ? null : () => _openUpdate(r),
+              child: Text(direct ? 'Instalar' : 'Abrir'),
+            ),
+            onTap: _showVersion,
+          ),
+          if (p != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: LinearProgressIndicator(value: p < 0 ? null : p),
+            ),
+        ]),
       ),
     );
   }
@@ -303,7 +380,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ),
         actions: [
           if (newer != null)
-            FilledButton(onPressed: () => _openUpdate(newer), child: const Text('Descargar')),
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                _openUpdate(newer);
+              },
+              child: const Text('Instalar'),
+            ),
           TextButton(onPressed: () => openUrl('$repoUrl/releases'), child: const Text('Ver en GitHub')),
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cerrar')),
         ],

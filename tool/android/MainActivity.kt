@@ -57,6 +57,11 @@ class MainActivity : FlutterActivity() {
             }
         }
 
+        // Actualizar la app desde la propia app (Updater.kt)
+        val updChannel = MethodChannel(messenger, "dc/update")
+        val updater = Updater(this, updChannel)
+        updChannel.setMethodCallHandler { call, result -> updater.handle(call, result) }
+
         val smbChannel = MethodChannel(messenger, "dc/smb")
         val bridge = SmbBridge(this, smbChannel)
         smb = bridge

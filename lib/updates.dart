@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'pc.dart';
@@ -11,6 +12,10 @@ const repoSlug = 'luchorcompartidos/diskcompare';
 const repoUrl = 'https://github.com/$repoSlug';
 
 const _ch = MethodChannel('dc/storage');
+const _up = MethodChannel('dc/update');
+
+/// Sufijos de los dos APK de cada Release (ver ci.yml).
+const _apkSuffixes = ['arm64-v8a', 'android5-6-armeabi-v7a'];
 
 /// Abre un link en el navegador (o descarga el .apk).
 Future<void> openUrl(String url) async {
@@ -66,8 +71,57 @@ class ReleaseInfo {
 }
 
 class Updates {
+  static DateTime? _lastCheck;
+
+  /// Consulta como mucho cada 10 min (la API de GitHub sin cuenta deja 60 por hora por IP), salvo [force].
+  /// Devuelve null si no consultó.
+  static Future<List<ReleaseInfo>?> check({bool force = false}) async {
+    final now = DateTime.now();
+    if (!force && _lastCheck != null && now.difference(_lastCheck!) < const Duration(minutes: 10)) return null;
+    _lastCheck = now;
+    return fetch();
+  }
+
+  /// Si la API no responde: el número de la última versión, desde la redirección de `releases/latest` (sin seguirla).
+  static Future<String?> _latestTag() async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+    try {
+      final req = await client.getUrl(Uri.parse('$repoUrl/releases/latest'));
+      req.followRedirects = false;
+      req.headers.set(HttpHeaders.userAgentHeader, 'DiskCompare');
+      final res = await req.close().timeout(const Duration(seconds: 20));
+      await res.drain<void>();
+      final loc = res.headers.value(HttpHeaders.locationHeader) ?? '';
+      final i = loc.lastIndexOf('/tag/');
+      final tag = i < 0 ? '' : loc.substring(i + 5);
+      return RegExp(r'^v\d+\.\d+\.\d+$').hasMatch(tag) ? tag : null;
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Release armada solo con el número (sin fecha ni Changelog): los .apk siguen el nombre de ci.yml.
+  static ReleaseInfo _fromTag(String tag) => ReleaseInfo(tag, null, '', '$repoUrl/releases/tag/$tag', {
+        for (final s in _apkSuffixes) 'diskcompare-$tag-$s.apk': '$repoUrl/releases/download/$tag/diskcompare-$tag-$s.apk',
+      });
+
   /// Releases (más nueva primero). Sin conexión: la última copia guardada.
   static Future<List<ReleaseInfo>> fetch() async {
+    final list = await _fetchApi();
+    if (_apiOk) return list;
+    final tag = await _latestTag();
+    if (tag != null && (list.isEmpty || compare(tag.substring(1), list.first.version) > 0)) {
+      return [_fromTag(tag), ...list];
+    }
+    return list;
+  }
+
+  static bool _apiOk = false;
+
+  static Future<List<ReleaseInfo>> _fetchApi() async {
+    _apiOk = false;
     final cache = File('${(await appDir()).path}/releases.json');
     String? raw;
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
@@ -79,6 +133,7 @@ class Updates {
       final body = await res.transform(utf8.decoder).join();
       if (res.statusCode == 200) {
         raw = body;
+        _apiOk = true;
         try {
           await cache.writeAsString(body);
         } catch (_) {}
@@ -118,5 +173,47 @@ class Updates {
       if (x[i] != y[i]) return x[i] - y[i];
     }
     return 0;
+  }
+}
+
+/// Descarga e instalación desde la app (tool/android/Updater.kt).
+class Installer {
+  /// null = sin descarga; 0..1 = avance; -1 = avance desconocido.
+  static final progress = ValueNotifier<double?>(null);
+  static bool _ready = false;
+
+  static void _listen() {
+    if (_ready) return;
+    _ready = true;
+    _up.setMethodCallHandler((call) async {
+      if (call.method == 'progress') {
+        final a = call.arguments as Map;
+        final done = (a['done'] as num).toDouble(), total = (a['total'] as num).toDouble();
+        progress.value = total > 0 ? (done / total).clamp(0.0, 1.0).toDouble() : -1.0;
+      }
+      return null;
+    });
+  }
+
+  /// "instalador" (se abrió), "permiso" (hay que permitir «Instalar apps desconocidas» y volver) o un error (empieza con "error:").
+  static Future<String> install(String url, String version) async {
+    _listen();
+    progress.value = -1;
+    try {
+      return await _up.invokeMethod<String>('install', {'url': url, 'version': version}) ?? 'error: sin respuesta';
+    } on PlatformException catch (e) {
+      return 'error: ${e.message ?? e.code}';
+    } catch (e) {
+      return 'error: $e';
+    } finally {
+      progress.value = null;
+    }
+  }
+
+  /// Al volver a la app: si quedó un APK esperando el permiso y ya se dio, abre el instalador.
+  static Future<void> resume() async {
+    try {
+      await _up.invokeMethod<String>('resume');
+    } catch (_) {}
   }
 }
